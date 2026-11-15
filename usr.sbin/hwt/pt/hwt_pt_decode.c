@@ -68,6 +68,13 @@ pt_decode_chunk_insn(struct trace_context *tc, struct pt_dec_ctx *dctx,
 		/* Process any pending events. */
 		while (ret & pts_event_pending) {
 			ret = pt_insn_event(dec, &event, sizeof(event));
+			if (ret >= 0) {
+				pt_print_event(tc, dctx, &event, offs);
+			}
+			pt_insn_get_offset(dec, &offs);
+		}
+		if (ret >= 0) {
+			ret = pt_insn_next(dec, &insn, sizeof(insn));
 			pt_insn_get_offset(dec, &offs);
 			pt_print_event(tc, dctx, &event, start + offs);
 		}
@@ -92,6 +99,7 @@ pt_decode_chunk_insn(struct trace_context *tc, struct pt_dec_ctx *dctx,
 			break;
 		}
 		pt_insn_get_offset(dec, &offs);
+
 	} while (1);
 	pt_insn_get_offset(dec, &offs);
 	*processed = offs - start;
