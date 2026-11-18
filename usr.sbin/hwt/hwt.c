@@ -490,18 +490,9 @@ static int
 hwt_get_vmmap(struct trace_context *tc)
 {
 	struct kinfo_vmentry *vmmap, *kve;
+	struct pmcstat_image *image;
 	int cnt;
 	int i, j;
-
-	pmcstat_interned_string path;
-	struct pmcstat_image *image;
-	struct pmc_plugins plugins;
-	struct pmcstat_args args;
-	unsigned long addr;
-
-	memset(&plugins, 0, sizeof(struct pmc_plugins));
-	memset(&args, 0, sizeof(struct pmcstat_args));
-	args.pa_fsroot = "/";
 
 	vmmap = kinfo_getvmmap(tc->pid, &cnt);
 	if (vmmap == NULL)
@@ -516,17 +507,11 @@ hwt_get_vmmap(struct trace_context *tc)
 		if (*kve->kve_path == '\0')
 			continue;
 
-		path = pmcstat_string_intern(kve->kve_path);
-		image = pmcstat_image_from_path(path, 0, &args, &plugins);
+		image = hwt_record_image(tc, kve->kve_path, false);
 		if (image == NULL)
 			continue;
 
-		if (image->pi_type == PMCSTAT_IMAGE_UNKNOWN)
-			pmcstat_image_determine_type(image, &args);
-
-		addr = (unsigned long)kve->kve_start & ~1;
-		addr -= (image->pi_start - image->pi_vaddr);
-		pmcstat_image_link(tc->pp, image, addr);
+		pmcstat_image_link(tc->pp, image, kve->kve_start);
 
 		printf("  lib #%d: path %s addr %lx\n", j++,
 		    kve->kve_path, (unsigned long)kve->kve_start);
