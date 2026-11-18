@@ -347,6 +347,10 @@ pt_set_config(struct trace_context *tc)
 	int i, error;
 	uint64_t rtit_ctl = 0;
 
+	if (tc->nranges > PT_IP_FILTER_MAX_RANGES) {
+		errno = EINVAL;
+		return (-1);
+	}
 	config = calloc(1, sizeof(struct pt_cpu_config));
 	/* Fill config */
 	if (tc->mode == HWT_MODE_THREAD)
