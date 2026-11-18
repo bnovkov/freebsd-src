@@ -531,6 +531,7 @@ hwt_get_vmmap(struct trace_context *tc)
 		printf("  lib #%d: path %s addr %lx\n", j++,
 		    kve->kve_path, (unsigned long)kve->kve_start);
 	}
+	free(vmmap);
 
 	return (0);
 }
