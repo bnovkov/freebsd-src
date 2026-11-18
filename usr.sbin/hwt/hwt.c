@@ -489,9 +489,10 @@ hwt_new_proc(struct trace_context *tc, int *sockpair, char **cmd, char **env)
 static int
 hwt_get_vmmap(struct trace_context *tc)
 {
+	struct hwt_record_user_entry mmap_rec;
 	struct kinfo_vmentry *vmmap, *kve;
 	struct pmcstat_image *image;
-	int cnt;
+	int cnt, error;
 	int i, j;
 
 	vmmap = kinfo_getvmmap(tc->pid, &cnt);
@@ -507,6 +508,20 @@ hwt_get_vmmap(struct trace_context *tc)
 		if (*kve->kve_path == '\0')
 			continue;
 
+		/* Let the backends to register the mapping. */
+		if (tc->backend->methods->as_event_cb != NULL) {
+			memset(&mmap_rec, 0, sizeof(mmap_rec));
+			mmap_rec.record_type = HWT_RECORD_MMAP;
+			strlcpy(mmap_rec.fullpath, kve->kve_path,
+			    sizeof(mmap_rec.fullpath));
+			mmap_rec.addr = kve->kve_start;
+			mmap_rec.size = kve->kve_end - kve->kve_start;
+			mmap_rec.foffset = kve->kve_offset;
+			error = tc->backend->methods->as_event_cb(tc, &mmap_rec);
+			if (error != 0)
+				break;
+		}
+
 		image = hwt_record_image(tc, kve->kve_path, false);
 		if (image == NULL)
 			continue;
@@ -518,7 +533,7 @@ hwt_get_vmmap(struct trace_context *tc)
 	}
 	free(vmmap);
 
-	return (0);
+	return (error);
 }
 
 static int
