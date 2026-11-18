@@ -677,7 +677,7 @@ pt_backend_deinit(struct hwt_context *ctx)
 			pt_ctx = &pt_pcpu_ctx[cpu_id];
 			pt_pcpu[cpu_id].ctx = NULL;
 			pt_deinit_ctx(pt_ctx);
-			atomic_set_int(&pt_pcpu[cpu_id].in_pcint_handler, 0);
+			atomic_store_int(&pt_pcpu[cpu_id].in_pcint_handler, 0);
 		}
 		atomic_store_ptr((uintptr_t *)&active_cpu_mode_session, (uintptr_t) NULL);
 	}
@@ -832,7 +832,7 @@ pt_topa_intr(struct trapframe *tf)
 		pt_topa_status_clear();
 		return (1);
 	}
-	atomic_set_int(&cpu->in_pcint_handler, 1);
+	atomic_store_int(&cpu->in_pcint_handler, 1);
 
 	ctx = cpu->ctx;
 	KASSERT(ctx != NULL,
@@ -851,7 +851,7 @@ pt_topa_intr(struct trapframe *tf)
 		pt_cpu_toggle_local(ctx->save_area, true);
 		lapic_reenable_pcint();
 	}
-	atomic_set_int(&cpu->in_pcint_handler, 0);
+	atomic_store_int(&cpu->in_pcint_handler, 0);
 	return (1);
 }
 
