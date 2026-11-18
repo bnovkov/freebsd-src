@@ -29,6 +29,9 @@
 #ifndef	_HWT_RECORD_H_
 #define	_HWT_RECORD_H_
 
-int hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait);
+struct pmcstat_image;
 
+int hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait);
+struct pmcstat_image *hwt_record_image(struct trace_context *tc,
+    const char *path, bool iskernel);
 #endif /* !_HWT_RECORD_H_ */

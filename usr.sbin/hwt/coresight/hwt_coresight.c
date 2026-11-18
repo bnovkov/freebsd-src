@@ -373,48 +373,6 @@ cs_process_chunk(struct trace_context *tc, struct cs_decoder *dec,
 	return (error);
 }
 
-struct pmcstat_pcmap *
-pmcstat_process_find_map(struct pmcstat_process *p, uintfptr_t pc)
-{
-	struct pmcstat_pcmap *ppm;
-
-	TAILQ_FOREACH(ppm, &p->pp_map, ppm_next) {
-		if (pc >= ppm->ppm_lowpc && pc < ppm->ppm_highpc)
-			return (ppm);
-		if (pc < ppm->ppm_lowpc)
-			return (NULL);
-	}
-
-	return (NULL);
-}
-
-static struct pmcstat_symbol *
-symbol_lookup(const struct trace_context *tc, uint64_t ip,
-    struct pmcstat_image **img, uint64_t *newpc0)
-{
-	struct pmcstat_image *image;
-	struct pmcstat_symbol *sym;
-	struct pmcstat_pcmap *map;
-	uint64_t newpc;
-
-	map = pmcstat_process_find_map(tc->pp, ip);
-	if (map != NULL) {
-		image = map->ppm_image;
-		newpc = ip - ((unsigned long)map->ppm_lowpc +
-		    (image->pi_vaddr - image->pi_start));
-		sym = pmcstat_symbol_search(image, newpc); /* Could be NULL. */
-		newpc += image->pi_vaddr;
-
-		*img = image;
-		*newpc0 = newpc;
-
-		return (sym);
-	} else
-		*img = NULL;
-
-        return (NULL);
-}
-
 static void __unused
 print_timestamp(const ocsd_generic_trace_elem *elem)
 {
@@ -458,7 +416,7 @@ gen_trace_elem_print_lookup(const void *p_context,
 
 	ip = elem->st_addr;
 
-	sym = symbol_lookup(tc, ip, &image, &newpc);
+	sym = hwt_sym_lookup(tc, ip, &image, &newpc);
 
 	static const char *ARMv8Excep[] = {
 		"PE Reset", "Debug Halt", "Call", "Trap",

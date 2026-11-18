@@ -50,7 +50,6 @@
 #include <libipt/intel-pt.h>
 
 #include "hwt.h"
-#include "hwt_elf.h"
 #include "hwt_pt.h"
 
 typedef void (*pt_ctx_iter_cb)(struct trace_context *, struct pt_dec_ctx *,
@@ -137,6 +136,7 @@ pt_cpu_ctx_init_cb(struct trace_context *tc, struct pt_dec_ctx *dctx,
 		    __func__, cpu_id, strerror(errno));
 	}
 	dctx->id = cpu_id;
+	dctx->dev_fd = fd;
 	if (pt_decode_ops.init(tc, dctx) != 0)
 		errx(EXIT_FAILURE,
 		    "%s: failed to initialize decoder\n",
@@ -150,10 +150,9 @@ pt_cpu_ctx_init_cb(struct trace_context *tc, struct pt_dec_ctx *dctx,
 
 		dctx->dec = pt_insn_alloc_decoder(&config);
 		if (dctx->dec == NULL) {
-			printf("%s: failed to allocate PT decoder for CPU %d\n",
+			errx(EXIT_FAILURE,
+			    "%s: failed to allocate PT decoder for CPU %d\n",
 			    __func__, cpu_id);
-			free(dctx);
-			return;
 		}
 	}
 }
@@ -310,16 +309,6 @@ pt_mmap(struct trace_context *tc, struct hwt_record_user_entry *rec)
 			break;
 		}
 
-		/*
-		 * Grab another context, if any, and copy its decoder
-		 * image.
-		 */
-		if (!RB_EMPTY(&threads)) {
-			srcctx = RB_ROOT(&threads);
-			srcimg = pt_insn_get_image(srcctx->dec);
-			dstimg = pt_insn_get_image(dctx->dec);
-			pt_image_copy(dstimg, srcimg);
-		}
 		memset(&config, 0, sizeof(config));
 		config.size = sizeof(config);
 		config.begin = dctx->tracebuf;
@@ -332,6 +321,16 @@ pt_mmap(struct trace_context *tc, struct hwt_record_user_entry *rec)
 			    __func__);
 			free(dctx);
 			return (ENOMEM);
+		}
+		/*
+		 * Grab another context, if any, and copy its decoder
+		 * image.
+		 */
+		if (!RB_EMPTY(&threads)) {
+			srcctx = RB_ROOT(&threads);
+			srcimg = pt_insn_get_image(srcctx->dec);
+			dstimg = pt_insn_get_image(dctx->dec);
+			pt_image_copy(dstimg, srcimg);
 		}
 		RB_INSERT(threads, &threads, dctx);
 		break;
@@ -350,7 +349,13 @@ pt_set_config(struct trace_context *tc)
 	int i, error;
 	uint64_t rtit_ctl = 0;
 
+	if (tc->nranges > PT_IP_FILTER_MAX_RANGES) {
+		errno = EINVAL;
+		return (-1);
+	}
 	config = calloc(1, sizeof(struct pt_cpu_config));
+	if (config == NULL)
+		return (-1);
 	/* Fill config */
 	if (tc->mode == HWT_MODE_THREAD)
 		rtit_ctl |= RTIT_CTL_USER;
@@ -371,7 +376,7 @@ pt_set_config(struct trace_context *tc)
 	tc->config = config;
 
 	sconf.config = config;
-	sconf.config_size = sizeof(struct pt_config);
+	sconf.config_size = sizeof(struct pt_cpu_config);
 	sconf.config_version = 1;
 	sconf.pause_on_mmap = tc->suspend_on_mmap ? 1 : 0;
 
@@ -407,7 +412,6 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
     vm_offset_t offset)
 {
 	int error;
-	uint64_t ts;
 	uint64_t processed;
 	struct pt_dec_ctx *dctx;
 	size_t newoff, curoff, len;
@@ -419,23 +423,8 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 		return (-1);
 	}
 
-	/*
-	 * Check if the buffer wrapped since
-	 * the last time we processed it
-	 * and try to resync.
-	 */
-	ts = (curpage * PAGE_SIZE) + offset;
-	if ((ts - dctx->ts) > tc->bufsize) {
-		printf(
-		    "%s: WARNING: buffer wrapped - re-syncing to last known offset\n",
-		    __func__);
-		dctx->curoff = (ts - dctx->ts) & (tc->bufsize - 1);
-		dctx->ts = ts;
-		return (0);
-	}
-	len = ts - dctx->ts;
+	newoff = (curpage * PAGE_SIZE) + offset;
 	curoff = dctx->curoff;
-	newoff = (curoff + len) % tc->bufsize;
 
 	if (newoff > curoff) {
 		/* New entries in the trace buffer. */
@@ -446,7 +435,6 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 			return (error);
 
 		dctx->curoff += processed;
-		dctx->ts += processed;
 	} else if (newoff < curoff) {
 		/* New entries in the trace buffer. Buffer wrapped. */
 		len = tc->bufsize - curoff;
@@ -454,19 +442,18 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 		    &processed);
 		if (error != 0)
 			return (error);
-
-		dctx->curoff += processed;
-		dctx->ts += processed;
-
+		/* Force a resync after the wrap. */
+		dctx->needs_sync = true;
 		curoff = 0;
-		len = newoff;
-		error = pt_decode_ops.decode_chunk(tc, dctx, curoff, len,
-		    &processed);
-		if (error != 0)
-			return (error);
+		if (newoff > 0) {
+			error = pt_decode_ops.decode_chunk(tc, dctx, 0, newoff,
+			    &processed);
+			if (error != 0)
+				return (error);
 
-		dctx->curoff = processed;
-		dctx->ts += processed;
+			curoff = processed;
+		}
+		dctx->curoff = curoff;
 	}
 
 	return (0);

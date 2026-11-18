@@ -57,7 +57,6 @@
 #include <libxo/xo.h>
 
 #include "hwt.h"
-#include "hwt_elf.h"
 #include "hwt_process.h"
 #include "hwt_record.h"
 
@@ -93,6 +92,12 @@ static struct backend backends[] = {
 #endif
 	{ NULL, NULL, NULL }
 };
+
+static void
+hwt_sighandler(int sig __unused)
+{
+	tcs.terminate = 1;
+}
 
 void
 hwt_sleep(int msec)
@@ -150,13 +155,17 @@ hwt_mmap_received(struct trace_context *tc,
 	tc->suspend_on_mmap = 0;
 
 	error = tc->backend->methods->set_config(tc);
-	if (error)
+	if (error) {
+		warn("%s: failed to set config", __func__);
 		return (-2);
+	}
 
 	error = hwt_start_tracing(tc);
-	if (error)
+	if (error != 0) {
+		warn("%s: failed to start tracing", __func__);
+		hwt_unsuspend_proc(tc);
 		return (-2);
-
+	}
 	printf("%s: tracing started\n", __func__);
 
 	hwt_unsuspend_proc(tc);
@@ -243,8 +252,10 @@ hwt_sym_lookup(const struct trace_context *tc, uint64_t ip,
 		*newpc0 = newpc;
 
 		return (sym);
-	} else
+	} else {
 		*img = NULL;
+		*newpc0 = ip;
+	}
 
 	return (NULL);
 }
@@ -256,13 +267,18 @@ hwt_find_sym(struct trace_context *tc)
 	uintptr_t addr_start;
 	uintptr_t addr_end;
 
+	if (tc->nranges >= TC_MAX_ADDR_RANGES) {
+		warn("%s: too many address ranges specified", __func__);
+		return (ENOSPC);
+	}
+
 	sym = pmcstat_symbol_search_by_name(tc->pp, tc->image_name,
 	    tc->func_name, &addr_start, &addr_end);
 	if (sym) {
 		printf("sym found, start end %lx %lx\n", (uint64_t)addr_start,
 		    (uint64_t)addr_end);
-		tc->addr_ranges[tc->nranges] = addr_start;
-		tc->addr_ranges[tc->nranges + 1] = addr_end;
+		tc->addr_ranges[tc->nranges * 2] = addr_start;
+		tc->addr_ranges[tc->nranges * 2 + 1] = addr_end;
 		tc->nranges += 1;
 		return (0);
 	}
@@ -323,6 +339,13 @@ hwt_process_loop(struct trace_context *tc)
 {
 	int status;
 	int nrec, error;
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = hwt_sighandler;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
 
 	xo_open_container("trace");
 	xo_open_list("entries");
@@ -331,7 +354,7 @@ hwt_process_loop(struct trace_context *tc)
 
 	while (1) {
 		error = waitpid(tc->pid, &status, WNOHANG);
-		if (error != 0 && WIFEXITED(status)) {
+		if (error > 0 && (WIFEXITED(status) || WIFSIGNALED(status))) {
 			tc->terminate = 1;
 		}
 		if (!tc->terminate) {
@@ -343,6 +366,7 @@ hwt_process_loop(struct trace_context *tc)
 		if (errno == EINTR || tc->terminate) {
 			/* Fetch any remaining records */
 			hwt_record_fetch(tc, &nrec, 0);
+			tc->shutdown = true;
 			if (tc->backend->methods->shutdown != NULL)
 				tc->backend->methods->shutdown(tc);
 			printf("%s: tracing terminated - exiting\n", __func__);
@@ -451,7 +475,7 @@ hwt_new_proc(struct trace_context *tc, int *sockpair, char **cmd, char **env)
 		return (error);
 	}
 
-	dprintf("cmd is %s\n", *cmd, nlibs);
+	dprintf("cmd is %s\n", *cmd);
 
 	error = hwt_process_create(sockpair, cmd, env, &tc->pid);
 	if (error != 0)
@@ -465,19 +489,11 @@ hwt_new_proc(struct trace_context *tc, int *sockpair, char **cmd, char **env)
 static int
 hwt_get_vmmap(struct trace_context *tc)
 {
+	struct hwt_record_user_entry mmap_rec;
 	struct kinfo_vmentry *vmmap, *kve;
-	int cnt;
-	int i, j;
-
-	pmcstat_interned_string path;
 	struct pmcstat_image *image;
-	struct pmc_plugins plugins;
-	struct pmcstat_args args;
-	unsigned long addr;
-
-	memset(&plugins, 0, sizeof(struct pmc_plugins));
-	memset(&args, 0, sizeof(struct pmcstat_args));
-	args.pa_fsroot = "/";
+	int cnt, error;
+	int i, j;
 
 	vmmap = kinfo_getvmmap(tc->pid, &cnt);
 	if (vmmap == NULL)
@@ -492,23 +508,32 @@ hwt_get_vmmap(struct trace_context *tc)
 		if (*kve->kve_path == '\0')
 			continue;
 
-		path = pmcstat_string_intern(kve->kve_path);
-		image = pmcstat_image_from_path(path, 0, &args, &plugins);
+		/* Let the backends to register the mapping. */
+		if (tc->backend->methods->as_event_cb != NULL) {
+			memset(&mmap_rec, 0, sizeof(mmap_rec));
+			mmap_rec.record_type = HWT_RECORD_MMAP;
+			strlcpy(mmap_rec.fullpath, kve->kve_path,
+			    sizeof(mmap_rec.fullpath));
+			mmap_rec.addr = kve->kve_start;
+			mmap_rec.size = kve->kve_end - kve->kve_start;
+			mmap_rec.foffset = kve->kve_offset;
+			error = tc->backend->methods->as_event_cb(tc, &mmap_rec);
+			if (error != 0)
+				break;
+		}
+
+		image = hwt_record_image(tc, kve->kve_path, false);
 		if (image == NULL)
 			continue;
 
-		if (image->pi_type == PMCSTAT_IMAGE_UNKNOWN)
-			pmcstat_image_determine_type(image, &args);
-
-		addr = (unsigned long)kve->kve_start & ~1;
-		addr -= (image->pi_start - image->pi_vaddr);
-		pmcstat_image_link(tc->pp, image, addr);
+		pmcstat_image_link(tc->pp, image, kve->kve_start);
 
 		printf("  lib #%d: path %s addr %lx\n", j++,
 		    kve->kve_path, (unsigned long)kve->kve_start);
 	}
+	free(vmmap);
 
-	return (0);
+	return (error);
 }
 
 static int
@@ -550,12 +575,20 @@ hwt_mode_thread(struct trace_context *tc, char **cmd, char **env)
 		return (error);
 	}
 
+	if (tc->attach) {
+		error = hwt_get_vmmap(tc);
+		if (error != 0) {
+			printf("%s: can't read the address space of pid %d\n",
+			    __func__, tc->pid);
+			return (error);
+		}
+		/* Install the filter, if any. */
+		if (tc->func_name != NULL && hwt_find_sym(tc) != 0)
+			errx(EX_USAGE, "could not find symbol");
+	}
 	error = tc->backend->methods->set_config(tc);
 	if (error != 0)
 		errx(EX_DATAERR, "can't set config, errno %d", errno);
-
-	if (tc->attach)
-		hwt_get_vmmap(tc);
 
 	if (tc->attach || tc->suspend_on_mmap == 0) {
 		/* No address range filtering. Start tracing immediately. */
@@ -609,7 +642,8 @@ hwt_get_cpumask(const char *arg, cpuset_t *cpumask)
 
 		if (end == start)
 			return (-2);
-
+		if (cpu_id >= hwt_ncpu())
+			return (-1);
 		CPU_SET(cpu_id, cpumask);
 
 		start = end + strspn(end, ", \t");
@@ -662,7 +696,8 @@ main(int argc, char **argv, char **env)
 			break;
 		case 's':
 			tc->mode = HWT_MODE_CPU;
-			hwt_get_cpumask(optarg, &tc->cpu_map);
+			if (hwt_get_cpumask(optarg, &tc->cpu_map) != 0)
+				errx(EX_USAGE, "Invalid CPU list '%s'", optarg);
 			break;
 		case 'R':
 			tc->fs_root = optarg;
