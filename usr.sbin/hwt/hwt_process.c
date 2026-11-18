@@ -75,7 +75,7 @@ hwt_process_onsig(int signo)
 	assert(signo == SIGCHLD);
 
 	while ((pid = wait3(&status, WNOHANG, NULL)) > 0)
-		if (WIFEXITED(status))
+		if (WIFEXITED(status) || WIFSIGNALED(status))
 			hwt_procexit(pid, WEXITSTATUS(status));
 }
 

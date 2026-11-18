@@ -355,7 +355,7 @@ hwt_process_loop(struct trace_context *tc)
 
 	while (1) {
 		error = waitpid(tc->pid, &status, WNOHANG);
-		if (error != 0 && WIFEXITED(status)) {
+		if (error > 0 && (WIFEXITED(status) || WIFSIGNALED(status))) {
 			tc->terminate = 1;
 		}
 		if (!tc->terminate) {
