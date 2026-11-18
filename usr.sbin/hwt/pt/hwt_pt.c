@@ -150,10 +150,9 @@ pt_cpu_ctx_init_cb(struct trace_context *tc, struct pt_dec_ctx *dctx,
 
 		dctx->dec = pt_insn_alloc_decoder(&config);
 		if (dctx->dec == NULL) {
-			printf("%s: failed to allocate PT decoder for CPU %d\n",
+			errx(EXIT_FAILURE,
+			    "%s: failed to allocate PT decoder for CPU %d\n",
 			    __func__, cpu_id);
-			free(dctx);
-			return;
 		}
 	}
 }
