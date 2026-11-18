@@ -352,6 +352,8 @@ pt_set_config(struct trace_context *tc)
 		return (-1);
 	}
 	config = calloc(1, sizeof(struct pt_cpu_config));
+	if (config == NULL)
+		return (-1);
 	/* Fill config */
 	if (tc->mode == HWT_MODE_THREAD)
 		rtit_ctl |= RTIT_CTL_USER;
