@@ -256,6 +256,11 @@ hwt_find_sym(struct trace_context *tc)
 	uintptr_t addr_start;
 	uintptr_t addr_end;
 
+	if (tc->nranges >= TC_MAX_ADDR_RANGES) {
+		warn("%s: too many address ranges specified", __func__);
+		return (ENOSPC);
+	}
+
 	sym = pmcstat_symbol_search_by_name(tc->pp, tc->image_name,
 	    tc->func_name, &addr_start, &addr_end);
 	if (sym) {
