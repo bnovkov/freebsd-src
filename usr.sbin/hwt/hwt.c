@@ -451,7 +451,7 @@ hwt_new_proc(struct trace_context *tc, int *sockpair, char **cmd, char **env)
 		return (error);
 	}
 
-	dprintf("cmd is %s\n", *cmd, nlibs);
+	dprintf("cmd is %s\n", *cmd);
 
 	error = hwt_process_create(sockpair, cmd, env, &tc->pid);
 	if (error != 0)
