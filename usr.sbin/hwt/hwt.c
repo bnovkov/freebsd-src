@@ -150,13 +150,17 @@ hwt_mmap_received(struct trace_context *tc,
 	tc->suspend_on_mmap = 0;
 
 	error = tc->backend->methods->set_config(tc);
-	if (error)
+	if (error) {
+		warn("%s: failed to set config", __func__);
 		return (-2);
+	}
 
 	error = hwt_start_tracing(tc);
-	if (error)
+	if (error != 0) {
+		warn("%s: failed to start tracing", __func__);
+		hwt_unsuspend_proc(tc);
 		return (-2);
-
+	}
 	printf("%s: tracing started\n", __func__);
 
 	hwt_unsuspend_proc(tc);
