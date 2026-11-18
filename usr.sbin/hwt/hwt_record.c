@@ -127,6 +127,8 @@ hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait)
 				    __func__, entry->fullpath);
 				return (error);
 			}
+			if (entry->record_type == HWT_RECORD_EXECUTABLE)
+				hwt_mmap_received(tc, entry);
 			break;
 		case HWT_RECORD_THREAD_CREATE:
 			/* Let the backend register the newly created thread. */
