@@ -440,8 +440,6 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 		    &processed);
 		if (error != 0)
 			return (error);
-		/* Force a resync after the wrap. */
-		dctx->needs_sync = true;
 		curoff = 0;
 		if (newoff > 0) {
 			error = pt_decode_ops.decode_chunk(tc, dctx, 0, newoff,

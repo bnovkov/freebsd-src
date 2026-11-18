@@ -40,6 +40,7 @@ struct pt_dec_ctx {
 	void *tracebuf;
 	struct pt_insn_decoder *dec;
 	int dev_fd;
+	uint64_t resume_off;
 
 	int id;
 	RB_ENTRY(pt_dec_ctx) entry;
