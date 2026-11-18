@@ -575,12 +575,20 @@ hwt_mode_thread(struct trace_context *tc, char **cmd, char **env)
 		return (error);
 	}
 
+	if (tc->attach) {
+		error = hwt_get_vmmap(tc);
+		if (error != 0) {
+			printf("%s: can't read the address space of pid %d\n",
+			    __func__, tc->pid);
+			return (error);
+		}
+		/* Install the filter, if any. */
+		if (tc->func_name != NULL && hwt_find_sym(tc) != 0)
+			errx(EX_USAGE, "could not find symbol");
+	}
 	error = tc->backend->methods->set_config(tc);
 	if (error != 0)
 		errx(EX_DATAERR, "can't set config, errno %d", errno);
-
-	if (tc->attach)
-		hwt_get_vmmap(tc);
 
 	if (tc->attach || tc->suspend_on_mmap == 0) {
 		/* No address range filtering. Start tracing immediately. */
