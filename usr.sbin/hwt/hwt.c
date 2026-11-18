@@ -94,6 +94,12 @@ static struct backend backends[] = {
 	{ NULL, NULL, NULL }
 };
 
+static void
+hwt_sighandler(int sig __unused)
+{
+	tcs.terminate = 1;
+}
+
 void
 hwt_sleep(int msec)
 {
@@ -334,6 +340,13 @@ hwt_process_loop(struct trace_context *tc)
 {
 	int status;
 	int nrec, error;
+	struct sigaction sa;
+
+	memset(&sa, 0, sizeof(sa));
+	sa.sa_handler = hwt_sighandler;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGINT, &sa, NULL);
+	sigaction(SIGTERM, &sa, NULL);
 
 	xo_open_container("trace");
 	xo_open_list("entries");
@@ -348,10 +361,10 @@ hwt_process_loop(struct trace_context *tc)
 		if (!tc->terminate) {
 			printf("%s: waiting for new records\n", __func__);
 			error = hwt_record_fetch(tc, &nrec, 1);
-			if (error != 0 || nrec == 0)
+			if (error != 0)
 				break;
 		}
-		if (errno == EINTR || tc->terminate) {
+		if (tc->terminate) {
 			/* Fetch any remaining records */
 			hwt_record_fetch(tc, &nrec, 0);
 			if (tc->backend->methods->shutdown != NULL)
