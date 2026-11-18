@@ -36,7 +36,6 @@
  */
 struct pt_dec_ctx {
 	size_t curoff;
-	uint64_t ts;
 	uint64_t curip;
 	void *tracebuf;
 	struct pt_insn_decoder *dec;

@@ -410,7 +410,6 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
     vm_offset_t offset)
 {
 	int error;
-	uint64_t ts;
 	uint64_t processed;
 	struct pt_dec_ctx *dctx;
 	size_t newoff, curoff, len;
@@ -422,23 +421,8 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 		return (-1);
 	}
 
-	/*
-	 * Check if the buffer wrapped since
-	 * the last time we processed it
-	 * and try to resync.
-	 */
-	ts = (curpage * PAGE_SIZE) + offset;
-	if ((ts - dctx->ts) > tc->bufsize) {
-		printf(
-		    "%s: WARNING: buffer wrapped - re-syncing to last known offset\n",
-		    __func__);
-		dctx->curoff = (ts - dctx->ts) & (tc->bufsize - 1);
-		dctx->ts = ts;
-		return (0);
-	}
-	len = ts - dctx->ts;
+	newoff = (curpage * PAGE_SIZE) + offset;
 	curoff = dctx->curoff;
-	newoff = (curoff + len) % tc->bufsize;
 
 	if (newoff > curoff) {
 		/* New entries in the trace buffer. */
@@ -449,7 +433,6 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 			return (error);
 
 		dctx->curoff += processed;
-		dctx->ts += processed;
 	} else if (newoff < curoff) {
 		/* New entries in the trace buffer. Buffer wrapped. */
 		len = tc->bufsize - curoff;
@@ -457,19 +440,18 @@ pt_process_buffer(struct trace_context *tc, int id, int curpage,
 		    &processed);
 		if (error != 0)
 			return (error);
-
-		dctx->curoff += processed;
-		dctx->ts += processed;
-
+		/* Force a resync after the wrap. */
+		dctx->needs_sync = true;
 		curoff = 0;
-		len = newoff;
-		error = pt_decode_ops.decode_chunk(tc, dctx, curoff, len,
-		    &processed);
-		if (error != 0)
-			return (error);
+		if (newoff > 0) {
+			error = pt_decode_ops.decode_chunk(tc, dctx, 0, newoff,
+			    &processed);
+			if (error != 0)
+				return (error);
 
-		dctx->curoff = processed;
-		dctx->ts += processed;
+			curoff = processed;
+		}
+		dctx->curoff = curoff;
 	}
 
 	return (0);
