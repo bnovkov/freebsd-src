@@ -620,7 +620,8 @@ hwt_get_cpumask(const char *arg, cpuset_t *cpumask)
 
 		if (end == start)
 			return (-2);
-
+		if (cpu_id >= hwt_ncpu())
+			return (-1);
 		CPU_SET(cpu_id, cpumask);
 
 		start = end + strspn(end, ", \t");
@@ -673,7 +674,8 @@ main(int argc, char **argv, char **env)
 			break;
 		case 's':
 			tc->mode = HWT_MODE_CPU;
-			hwt_get_cpumask(optarg, &tc->cpu_map);
+			if (hwt_get_cpumask(optarg, &tc->cpu_map) != 0)
+				errx(EX_USAGE, "Invalid CPU list '%s'", optarg);
 			break;
 		case 'R':
 			tc->fs_root = optarg;
