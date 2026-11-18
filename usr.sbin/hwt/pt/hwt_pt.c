@@ -374,7 +374,7 @@ pt_set_config(struct trace_context *tc)
 	tc->config = config;
 
 	sconf.config = config;
-	sconf.config_size = sizeof(struct pt_config);
+	sconf.config_size = sizeof(struct pt_cpu_config);
 	sconf.config_version = 1;
 	sconf.pause_on_mmap = tc->suspend_on_mmap ? 1 : 0;
 
