@@ -307,16 +307,6 @@ pt_mmap(struct trace_context *tc, struct hwt_record_user_entry *rec)
 			break;
 		}
 
-		/*
-		 * Grab another context, if any, and copy its decoder
-		 * image.
-		 */
-		if (!RB_EMPTY(&threads)) {
-			srcctx = RB_ROOT(&threads);
-			srcimg = pt_insn_get_image(srcctx->dec);
-			dstimg = pt_insn_get_image(dctx->dec);
-			pt_image_copy(dstimg, srcimg);
-		}
 		memset(&config, 0, sizeof(config));
 		config.size = sizeof(config);
 		config.begin = dctx->tracebuf;
@@ -329,6 +319,16 @@ pt_mmap(struct trace_context *tc, struct hwt_record_user_entry *rec)
 			    __func__);
 			free(dctx);
 			return (ENOMEM);
+		}
+		/*
+		 * Grab another context, if any, and copy its decoder
+		 * image.
+		 */
+		if (!RB_EMPTY(&threads)) {
+			srcctx = RB_ROOT(&threads);
+			srcimg = pt_insn_get_image(srcctx->dec);
+			dstimg = pt_insn_get_image(dctx->dec);
+			pt_image_copy(dstimg, srcimg);
 		}
 		RB_INSERT(threads, &threads, dctx);
 		break;
