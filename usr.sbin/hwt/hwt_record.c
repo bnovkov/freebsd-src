@@ -75,8 +75,12 @@ hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait)
 	int j;
 
 	nentries = 256;
-	tc->records = malloc(sizeof(struct hwt_record_user_entry) * nentries);
-
+	if (tc->records == NULL) {
+		tc->records = calloc(nentries,
+		   sizeof(struct hwt_record_user_entry));
+		if (tc->records == NULL)
+			return (ENOMEM);
+	}
 	record_get.records = tc->records;
 	record_get.nentries = &nentries;
 	record_get.wait = wait;
@@ -143,8 +147,6 @@ hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait)
 			break;
 		}
 	}
-	free(tc->records);
-	tc->records = NULL;
 
 	*nrecords = nentries;
 
