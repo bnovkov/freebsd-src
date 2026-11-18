@@ -243,8 +243,10 @@ hwt_sym_lookup(const struct trace_context *tc, uint64_t ip,
 		*newpc0 = newpc;
 
 		return (sym);
-	} else
+	} else {
 		*img = NULL;
+		*newpc0 = ip;
+	}
 
 	return (NULL);
 }
