@@ -96,6 +96,7 @@ hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait)
 
 	*nrecords = 0;
 	for (j = 0; j < nentries; j++) {
+		error = 0;
 		entry = &tc->records[j];
 
 		switch (entry->record_type) {
@@ -139,10 +140,11 @@ hwt_record_fetch(struct trace_context *tc, int *nrecords, int wait)
 			printf("%s: buffer record\n", __func__);
 			/* Invoke backend process method. */
 			assert(tc->backend->methods->process_buffer != NULL);
-			if ((error = tc->backend->methods->process_buffer(tc,
+			if (tc->backend->methods->process_buffer(tc,
 				entry->buf_id, entry->curpage,
-				entry->offset)) != 0)
-				return (error);
+				entry->offset) != 0)
+				return (-1);
+			break;
 		default:
 			break;
 		}
