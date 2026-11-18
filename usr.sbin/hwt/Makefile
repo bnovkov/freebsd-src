@@ -7,7 +7,6 @@ LIBADD= elf pmcstat xo util
 
 SRCS=	hwt.c			\
 	hwt_fmt.c		\
-	hwt_elf.c		\
 	hwt_process.c		\
 	hwt_record.c		\
 	libpmcstat_stubs.c

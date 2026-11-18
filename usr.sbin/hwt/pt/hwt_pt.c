@@ -50,7 +50,6 @@
 #include <libipt/intel-pt.h>
 
 #include "hwt.h"
-#include "hwt_elf.h"
 #include "hwt_pt.h"
 
 typedef void (*pt_ctx_iter_cb)(struct trace_context *, struct pt_dec_ctx *,

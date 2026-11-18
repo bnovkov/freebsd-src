@@ -57,7 +57,6 @@
 #include <libxo/xo.h>
 
 #include "hwt.h"
-#include "hwt_elf.h"
 #include "hwt_process.h"
 #include "hwt_record.h"
 
