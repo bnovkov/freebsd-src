@@ -183,6 +183,8 @@ struct pmcstat_image {
 	uintfptr_t	pi_end;		/* end address (exclusive) */
 	uintfptr_t	pi_entry;	/* entry address */
 	uintfptr_t	pi_vaddr;	/* virtual address where loaded */
+	uintfptr_t	pi_base;	/* vaddr of the first loadable segment */
+	uintfptr_t	pi_offset;	/* file offset of pi_start */
 	int		pi_isdynamic;	/* whether a dynamic object */
 	int		pi_iskernelmodule;
 	pmcstat_interned_string pi_dynlinkerpath; /* path in .interp */
