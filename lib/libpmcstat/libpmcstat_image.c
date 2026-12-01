@@ -311,7 +311,7 @@ pmcstat_image_get_elf_params(struct pmcstat_image *image,
 	size_t i, nph, nsh;
 	const char *path, *elfbase;
 	char *p, *endp;
-	bool first_exec_segment;
+	bool first_exec_segment, first_load_segment;
 	uintfptr_t minva, maxva, pagesize;
 	Elf *e;
 	Elf_Scn *scn;
@@ -329,6 +329,8 @@ pmcstat_image_get_elf_params(struct pmcstat_image *image,
 	image->pi_isdynamic = 0;
 	image->pi_dynlinkerpath = NULL;
 	image->pi_vaddr = 0;
+	image->pi_base = 0;
+	image->pi_offset = 0;
 
 	if (args->pa_pageshift != 0)
 		pagesize = 1ULL << args->pa_pageshift;
@@ -401,6 +403,7 @@ pmcstat_image_get_elf_params(struct pmcstat_image *image,
 			goto done;
 		}
 		first_exec_segment = true;
+		first_load_segment = true;
 		for (i = 0; i < eh.e_phnum; i++) {
 			if (gelf_getphdr(e, i, &ph) != &ph) {
 				warnx(
@@ -424,6 +427,10 @@ pmcstat_image_get_elf_params(struct pmcstat_image *image,
 				        ph.p_offset);
 				break;
 			case PT_LOAD:
+				if (first_load_segment) {
+					image->pi_base = ph.p_vaddr;
+					first_load_segment = false;
+				}
 				if ((ph.p_flags & PF_X) != 0 &&
 				    first_exec_segment) {
 					if (image->pi_iskernelmodule) {
@@ -463,6 +470,8 @@ pmcstat_image_get_elf_params(struct pmcstat_image *image,
 			goto done;
 		}
 		if (sh.sh_flags & SHF_EXECINSTR) {
+			if (sh.sh_addr < minva)
+				image->pi_offset = sh.sh_offset;
 			minva = min(minva, sh.sh_addr);
 			maxva = max(maxva, sh.sh_addr + sh.sh_size);
 		}
@@ -555,6 +564,8 @@ pmcstat_image_from_path(pmcstat_interned_string internedpath,
 	pi->pi_end = 0;
 	pi->pi_entry = 0;
 	pi->pi_vaddr = 0;
+	pi->pi_base = 0;
+	pi->pi_offset = 0;
 	pi->pi_isdynamic = 0;
 	pi->pi_iskernelmodule = iskernelmodule;
 	pi->pi_dynlinkerpath = NULL;
