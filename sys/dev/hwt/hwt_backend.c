@@ -155,6 +155,66 @@ hwt_backend_read(struct hwt_context *ctx, struct hwt_vm *vm, int *ident,
 	return (error);
 }
 
+/*
+ * Enforces tracing session exclusivity for a
+ * given backend. A backend may either run only one CPU
+ * tracing session or multiple thread tracing sessions.
+ */
+int
+hwt_backend_acquire(struct hwt_context *ctx)
+{
+	struct hwt_backend *backend;
+	int error;
+
+	error = 0;
+	backend = ctx->hwt_backend;
+	HWT_BACKEND_LOCK();
+	if (ctx->mode == HWT_MODE_CPU) {
+		if (backend->active_cpu_ctx != NULL ||
+		    backend->thread_ctx_count > 0)
+			error = EBUSY;
+		else
+			backend->active_cpu_ctx = ctx;
+	} else {
+		if (backend->active_cpu_ctx != NULL)
+			error = EBUSY;
+		else
+			backend->thread_ctx_count++;
+	}
+	HWT_BACKEND_UNLOCK();
+
+	if (error == 0) {
+		HWT_CTX_LOCK(ctx);
+		ctx->has_backend = true;
+		HWT_CTX_UNLOCK(ctx);
+	}
+
+	return (error);
+}
+
+void
+hwt_backend_release(struct hwt_context *ctx)
+{
+	struct hwt_backend *backend;
+	bool has_backend;
+
+	HWT_CTX_LOCK(ctx);
+	has_backend = ctx->has_backend;
+	ctx->has_backend = false;
+	HWT_CTX_UNLOCK(ctx);
+	if (!has_backend)
+		return;
+
+	backend = ctx->hwt_backend;
+	HWT_BACKEND_LOCK();
+	if (ctx->mode == HWT_MODE_CPU) {
+		if (backend->active_cpu_ctx == ctx)
+			backend->active_cpu_ctx = NULL;
+	} else
+		backend->thread_ctx_count--;
+	HWT_BACKEND_UNLOCK();
+}
+
 struct hwt_backend *
 hwt_backend_lookup(const char *name)
 {

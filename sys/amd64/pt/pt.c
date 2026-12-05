@@ -152,7 +152,6 @@ static struct pt_cpu_info {
 } pt_info  __read_mostly;
 
 static bool initialized = false;
-static int cpu_mode_ctr = 0;
 
 static __inline enum pt_cpu_state
 pt_cpu_get_state(int cpu_id)
@@ -575,9 +574,6 @@ pt_backend_enable_smp(struct hwt_context *ctx)
 
 	KASSERT(ctx->mode == HWT_MODE_CPU,
 	    ("%s: should only be used for CPU mode", __func__));
-	if (ctx->mode == HWT_MODE_CPU &&
-	    atomic_swap_32(&cpu_mode_ctr, 1) != 0)
-		return (-1);
 
 	smp_rendezvous_cpus(ctx->cpu_map, NULL, pt_cpu_start, NULL, NULL);
 
@@ -593,10 +589,6 @@ pt_backend_disable_smp(struct hwt_context *ctx)
 	struct pt_cpu *cpu;
 
 	dprintf("%s\n", __func__);
-	if (ctx->mode == HWT_MODE_CPU &&
-	    atomic_swap_32(&cpu_mode_ctr, 0) == 0)
-		return (-1);
-
 	if (CPU_EMPTY(&ctx->cpu_map)) {
 		dprintf("%s: empty cpu map\n", __func__);
 		return (-1);

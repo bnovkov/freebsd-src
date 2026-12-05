@@ -47,6 +47,7 @@
 #include <dev/hwt/hwt_owner.h>
 #include <dev/hwt/hwt_vm.h>
 #include <dev/hwt/hwt_cpu.h>
+#include <dev/hwt/hwt_backend.h>
 
 #define	HWT_DEBUG
 #undef	HWT_DEBUG
@@ -58,7 +59,6 @@
 #endif
 
 static MALLOC_DEFINE(M_HWT_CTX, "hwt_ctx", "Hardware Trace");
-
 static bitstr_t *ident_set;
 static int ident_set_size;
 static struct mtx ident_set_mutex;
@@ -166,6 +166,7 @@ void
 hwt_ctx_free(struct hwt_context *ctx)
 {
 
+	hwt_backend_release(ctx);
 	if (ctx->mode == HWT_MODE_CPU)
 		hwt_ctx_free_cpus(ctx);
 	else

@@ -56,8 +56,13 @@ struct hwt_backend {
 	struct hwt_backend_ops		*ops;
 	/* buffers require kernel virtual addresses */
 	bool				kva_req;
+	/* Context of the currently active CPU session. */
+	struct hwt_context		*active_cpu_ctx;
+	int				thread_ctx_count;
 };
 
+int hwt_backend_acquire(struct hwt_context *ctx);
+void hwt_backend_release(struct hwt_context *ctx);
 int hwt_backend_init(struct hwt_context *ctx);
 void hwt_backend_deinit(struct hwt_context *ctx);
 int hwt_backend_configure(struct hwt_context *ctx, int cpu_id, int thread_id);

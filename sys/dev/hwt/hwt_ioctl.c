@@ -158,6 +158,12 @@ hwt_ioctl_alloc_mode_thread(struct thread *td, struct hwt_owner *ho,
 	ctx->hwt_td = td;
 	ctx->kqueue_fd = halloc->kqueue_fd;
 
+	error = hwt_backend_acquire(ctx);
+	if (error) {
+		hwt_ctx_free(ctx);
+		return (error);
+	}
+
 	error = copyout(&ctx->ident, halloc->ident, sizeof(int));
 	if (error) {
 		hwt_ctx_free(ctx);
@@ -328,6 +334,13 @@ hwt_ioctl_alloc_mode_cpu(struct thread *td, struct hwt_owner *ho,
 	ctx->cpu_map = cpu_map;
 	ctx->hwt_td = td;
 	ctx->kqueue_fd = halloc->kqueue_fd;
+
+	/* A CPU-mode context has the backend to itself. */
+	error = hwt_backend_acquire(ctx);
+	if (error) {
+		hwt_ctx_free(ctx);
+		return (error);
+	}
 
 	error = copyout(&ctx->ident, halloc->ident, sizeof(int));
 	if (error) {
