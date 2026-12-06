@@ -163,13 +163,21 @@ hwt_backend_read(struct hwt_context *ctx, struct hwt_vm *vm, int *ident,
 int
 hwt_backend_acquire(struct hwt_context *ctx)
 {
+	struct hwt_backend_entry *entry;
 	struct hwt_backend *backend;
 	int error;
 
 	error = 0;
 	backend = ctx->hwt_backend;
 	HWT_BACKEND_LOCK();
-	if (ctx->mode == HWT_MODE_CPU) {
+	/* It may have been unregistered since it was looked up. */
+	LIST_FOREACH(entry, &hwt_backends, next) {
+		if (entry->backend == backend)
+			break;
+	}
+	if (entry == NULL)
+		error = ENODEV;
+	else if (ctx->mode == HWT_MODE_CPU) {
 		if (backend->active_cpu_ctx != NULL ||
 		    backend->thread_ctx_count > 0)
 			error = EBUSY;
@@ -263,9 +271,11 @@ hwt_backend_unregister(struct hwt_backend *backend)
 	if (backend == NULL)
 		return (EINVAL);
 
-	/* TODO: check if not in use */
-
 	HWT_BACKEND_LOCK();
+	if (backend->active_cpu_ctx != NULL || backend->thread_ctx_count > 0) {
+		HWT_BACKEND_UNLOCK();
+		return (EBUSY);
+	}
 	LIST_FOREACH_SAFE(entry, &hwt_backends, next, tmp) {
 		if (entry->backend == backend) {
 			LIST_REMOVE(entry, next);
