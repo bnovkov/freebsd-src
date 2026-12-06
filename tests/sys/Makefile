@@ -18,6 +18,7 @@ TESTS_SUBDIRS+=		fifo
 TESTS_SUBDIRS+=		file
 TESTS_SUBDIRS+=		fs
 TESTS_SUBDIRS+=		geom
+TESTS_SUBDIRS+=		${_hwt}
 TESTS_SUBDIRS+=		kern
 TESTS_SUBDIRS+=		kqueue
 TESTS_SUBDIRS+=		mac
@@ -50,6 +51,10 @@ _cddl=	cddl
 
 .if ${MACHINE_CPUARCH} == "amd64" || ${MACHINE_CPUARCH} == "i386"
 _cpuctl=	cpuctl
+.endif
+
+.if ${MACHINE_CPUARCH} == "aarch64" || ${MACHINE_CPUARCH} == "amd64"
+_hwt=	hwt
 .endif
 
 .if ${MK_NETGRAPH} != "no"
