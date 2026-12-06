@@ -3,7 +3,7 @@ TESTSDIR=	${TESTSBASE}/sys/hwt
 .for t in ${ATF_TESTS_C}
 SRCS.$t=		$t.c hwt_test.c
 TEST_METADATA.$t+=	is_exclusive="true"
-TEST_METADATA.$t+=	required_kmods="hwt"
+TEST_METADATA.$t+=	required_kmods="hwt hwt_mock"
 TEST_METADATA.$t+=	required_user="root"
 .endfor
 
